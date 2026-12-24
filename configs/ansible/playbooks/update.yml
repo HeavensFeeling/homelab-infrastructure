@@ -1,0 +1,25 @@
+---
+- name: Mettre à jour les VM Debian
+  hosts: debian_vms
+  become: true
+  serial: 1
+
+  tasks:
+    - name: Actualiser le cache APT et mettre le système à niveau
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        cache_valid_time: 3600
+        autoremove: true
+      register: apt_upgrade
+
+    - name: Vérifier si Debian demande un redémarrage
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: reboot_required
+
+    - name: Afficher le résultat
+      ansible.builtin.debug:
+        msg:
+          - "Paquets modifiés : {{ apt_upgrade.changed }}"
+          - "Redémarrage requis : {{ reboot_required.stat.exists }}"

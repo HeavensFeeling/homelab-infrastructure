@@ -1,0 +1,18 @@
+---
+all:
+  children:
+    debian_vms:
+      hosts:
+        debian-edge:
+        debian-backup:
+        debian-internal:
+        debian-media:
+        debian-auth:
+        debian-filebrowser:
+        debian-immich:
+        # debian-vpn:  # Projet WireGuard abandonné pour le moment
+
+    # Les deux playbooks ciblent debian_vms. Je traite le bastion à part.
+    bastion:
+      hosts:
+        debian-gateway:

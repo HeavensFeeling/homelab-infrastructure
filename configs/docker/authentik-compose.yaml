@@ -1,0 +1,134 @@
+# Le fichier .env est partagé entre PostgreSQL, le serveur et le worker : n’y mettre que les variables Authentik.
+services:
+  postgresql:
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${PG_DB:-authentik}
+      POSTGRES_PASSWORD: ${PG_PASS:?mot de passe requis}
+      POSTGRES_USER: ${PG_USER:-authentik}
+    healthcheck:
+      interval: 30s
+      retries: 5
+      start_period: 20s
+      test:
+        - CMD-SHELL
+        - pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}
+      timeout: 5s
+    image: postgres:16-alpine
+    restart: unless-stopped
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  server:
+    command: server
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: postgresql
+      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:-authentik}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?mot de passe requis}
+      AUTHENTIK_POSTGRESQL__USER: ${PG_USER:-authentik}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?secret requis}
+    image: "${AUTHENTIK_IMAGE:?image serveur requise}:${AUTHENTIK_TAG:?version requise}${AUTHENTIK_SERVER_SUFFIX:-}"
+    ports:
+      - "${SERVER_BIND:?adresse locale requise}:${COMPOSE_PORT_HTTP:-9000}:9000"
+    restart: unless-stopped
+    shm_size: 512mb
+    volumes:
+      - ./identity/data:/data
+      - ./identity/templates:/templates:ro
+    networks:
+      - backend
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+    # Le récepteur rsyslog doit être joignable depuis le démon Docker.
+    logging:
+      driver: syslog
+      options:
+        syslog-address: "tcp://${SYSLOG_HOST:?récepteur requis}:5514"
+        syslog-format: "rfc5424"
+        tag: authentik-server
+
+  worker:
+    command: worker
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: postgresql
+      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:-authentik}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?mot de passe requis}
+      AUTHENTIK_POSTGRESQL__USER: ${PG_USER:-authentik}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?secret requis}
+    image: "${AUTHENTIK_IMAGE:?image serveur requise}:${AUTHENTIK_TAG:?version requise}${AUTHENTIK_SERVER_SUFFIX:-}"
+    restart: unless-stopped
+    shm_size: 512mb
+    volumes:
+      - ./identity/data:/data
+      - ./identity/certs:/certs
+      - ./identity/templates:/templates:ro
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  # Je déclare les deux outposts sans monter le socket Docker.
+  ldap-outpost:
+    image: "${LDAP_IMAGE:?image LDAP requise}:${AUTHENTIK_TAG:?version requise}"
+    container_name: exemple-ldap-outpost
+    restart: unless-stopped
+    environment:
+      AUTHENTIK_HOST: http://server:9000
+      AUTHENTIK_INSECURE: "${AUTHENTIK_INSECURE:-false}"
+      AUTHENTIK_TOKEN: ${LDAP_TOKEN:?jeton LDAP requis}
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "${LDAP_BIND:?adresse locale requise}:636:6636"
+    networks:
+      - backend
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+
+  proxy-outpost:
+    image: "${PROXY_IMAGE:?image proxy requise}:${AUTHENTIK_TAG:?version requise}"
+    container_name: exemple-proxy-outpost
+    restart: unless-stopped
+    environment:
+      AUTHENTIK_HOST: http://server:9000
+      AUTHENTIK_INSECURE: "${AUTHENTIK_INSECURE:-false}"
+      AUTHENTIK_TOKEN: ${PROXY_TOKEN:?jeton proxy requis}
+      AUTHENTIK_HOST_BROWSER: ${BROWSER_URL:?URL navigateur requise}
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "${PROXY_BIND:?adresse locale requise}:9010:9000"
+    networks:
+      - backend
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  database:
+    driver: local
+
+networks:
+  backend:
+    internal: true
+  frontend:
+    driver: bridge

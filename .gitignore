@@ -1,0 +1,8 @@
+.idea/
+*.iml
+# Variables et données locales des exemples Compose
+.env
+.env.*
+/configs/docker/identity/
+/configs/docker/security/
+/configs/docker/proxy/

@@ -1,0 +1,17 @@
+# Les deux VM échangent directement sur ce bridge sans adresse IPv4 de l'hôte.
+auto vmbr90
+iface vmbr90 inet manual
+    bridge-ports none
+    bridge-stp off
+    bridge-fd 0
+
+# Réseau de sortie indépendant. Le routage IPv4 et le filtrage sont gérés à part.
+auto vmbr91
+iface vmbr91 inet static
+    address 10.42.0.1/24
+    bridge-ports none
+    bridge-stp off
+    bridge-fd 0
+    # Vérifier la présence de la règle avant de l'ajouter.
+    post-up iptables -t nat -C POSTROUTING -s 10.42.0.0/24 -o br-lan -j MASQUERADE || iptables -t nat -A POSTROUTING -s 10.42.0.0/24 -o br-lan -j MASQUERADE
+    post-down iptables -t nat -D POSTROUTING -s 10.42.0.0/24 -o br-lan -j MASQUERADE || true

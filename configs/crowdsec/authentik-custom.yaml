@@ -1,0 +1,31 @@
+---
+# Le parser ajoute Z à l’horodatage, qui doit déjà être en UTC sans suffixe.
+name: local/authentik-custom
+description: "Extraire les échecs de connexion Authentik reçus par rsyslog"
+filter: "evt.Line.Labels.type == 'authentik'"
+onsuccess: next_stage
+
+# L'adresse cliente vient du JSON, indépendamment de la machine qui transmet le journal.
+statics:
+  - meta: service
+    value: authentik
+  - meta: source_ip
+    expression: JsonExtract(TrimSpace(evt.Line.Raw), "client_ip")
+  - target: evt.StrTime
+    expression: JsonExtract(TrimSpace(evt.Line.Raw), "timestamp") + "Z"
+
+# L'emplacement de l'identifiant dépend du type d'échec.
+nodes:
+  - filter: "JsonExtract(TrimSpace(evt.Line.Raw), 'action') == 'login_failed'"
+    statics:
+      - meta: log_type
+        value: authentik_failed_auth
+      - meta: username
+        expression: JsonExtract(TrimSpace(evt.Line.Raw), "context.username")
+
+  - filter: "JsonExtract(TrimSpace(evt.Line.Raw), 'action') == 'invalid_identifier'"
+    statics:
+      - meta: log_type
+        value: authentik_invalid_username
+      - meta: username
+        expression: JsonExtract(TrimSpace(evt.Line.Raw), "identifier")

@@ -1,0 +1,7 @@
+---
+# Le chemin doit être visible depuis CrowdSec.
+filenames:
+  - /var/log/remote/authentik.log
+labels:
+  # Le parser local sélectionne les lignes avec cette étiquette.
+  type: authentik

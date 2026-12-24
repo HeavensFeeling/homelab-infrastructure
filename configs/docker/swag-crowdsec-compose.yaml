@@ -1,0 +1,61 @@
+# Exemple anonymisé. Créer le réseau externe avant le démarrage.
+services:
+  crowdsec:
+    image: crowdsecurity/crowdsec:latest
+    container_name: exemple-crowdsec
+    environment:
+      - TZ=${TZ:-Europe/Paris}
+      - GID=${APP_GID:?groupe requis}
+      - COLLECTIONS=crowdsecurity/nginx crowdsecurity/http-cve crowdsecurity/whitelist-good-actors firix/authentik crowdsecurity/linux crowdsecurity/linux-lpe crowdsecurity/http-extended-context crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules
+      - CUSTOM_HOSTNAME=exemple-proxy
+    volumes:
+      - ./security/config:/etc/crowdsec:rw
+      - ./security/data:/var/lib/crowdsec/data:rw
+      - ./proxy/log/nginx:/var/log/swag:ro
+      - ${HOST_LOG_DIR:?répertoire des journaux requis}:/var/log/host:ro
+      - ${REMOTE_LOG_DIR:?répertoire rsyslog requis}:/var/log/remote:ro
+    networks:
+      - shared
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges=true
+
+  swag:
+    image: ${SWAG_IMAGE:?image SWAG avec son tag requise}
+    container_name: exemple-swag
+    depends_on:
+      - crowdsec
+    environment:
+      - PUID=${APP_UID:?utilisateur requis}
+      - PGID=${APP_GID:?groupe requis}
+      - TZ=${TZ:-Europe/Paris}
+      - URL=${BASE_DOMAIN:?domaine requis}
+      - SUBDOMAINS=wildcard
+      - VALIDATION=dns
+      - DNSPLUGIN=cloudflare
+      - EMAIL=${ACME_EMAIL:?adresse requise}
+      - ONLY_SUBDOMAINS=false
+      # Passer à true pour tester la demande de certificat.
+      - STAGING=false
+      # Références complètes des modules swag-crowdsec et swag-cloudflare-real-ip.
+      - DOCKER_MODS=${MOD_CROWDSEC:?mod requis}|${MOD_REAL_IP:?mod requis}
+      - CROWDSEC_API_KEY=${BOUNCER_KEY:?clé requise}
+      - CROWDSEC_LAPI_URL=http://crowdsec:8080
+      - CROWDSEC_APPSEC_URL=http://crowdsec:7422
+      - DISABLE_F2B=true
+    volumes:
+      - ./proxy:/config
+    # Ports de la VM. La box ne redirige que TCP 443.
+    ports:
+      - "80:80"
+      - "443:443/tcp"
+      - "443:443/udp"
+    networks:
+      - shared
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges=true
+
+networks:
+  shared:
+    external: true
